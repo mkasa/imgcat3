@@ -20,8 +20,8 @@ $ imgcat3 --width 40 logo.png
 
   | Priority | Protocol | Typical terminals |
   |---|---|---|
-  | 1 | Kitty graphics protocol, shared-memory transfer, Unicode placeholders | kitty (local) |
-  | 2 | Kitty graphics protocol, direct transfer, Unicode placeholders | kitty over SSH, Ghostty, terminals inside tmux |
+  | 1 | Kitty graphics protocol, shared-memory transfer, Unicode placeholders | kitty, Ghostty (local) |
+  | 2 | Kitty graphics protocol, direct transfer, Unicode placeholders | kitty/Ghostty over SSH, terminals inside tmux |
   | 3 | Kitty graphics protocol, classic placement | WezTerm, Konsole |
   | 4 | iTerm2 inline images (OSC 1337) | iTerm2, VS Code (with setting) |
   | 5 | Sixel | xterm, foot, mlterm, Windows Terminal |
@@ -32,8 +32,10 @@ $ imgcat3 --width 40 logo.png
   image gets a random ID from the full 24-bit space, making cross-pane
   collisions vanishingly unlikely.
 - **Zero-copy local display.** When the terminal runs on the same machine
-  and supports it (kitty), pixels are handed over through POSIX shared
-  memory instead of being base64-encoded through the pty.
+  and supports it (kitty, Ghostty), pixels are handed over through POSIX
+  shared memory instead of being base64-encoded through the pty. Support is
+  verified by probing the terminal with a real shared-memory object, never
+  assumed from the terminal's name.
 - **Single static binary.** Pure Go, `CGO_ENABLED=0`, trivially
   cross-compiled. On macOS, `shm_open` is reached through
   [purego](https://github.com/ebitengine/purego) — no cgo required.
@@ -127,8 +129,8 @@ Run with `--debug` to see what was detected and why:
 $ imgcat3 --debug photo.png
 imgcat3: env: tmux=false ssh=false kitty=false ghostty=true wezterm=false iterm2=false (TERM=xterm-256color TERM_PROGRAM=ghostty)
 imgcat3: geometry: 120x40 cells, cell 10x21 px; kgp=true sixel=false
-imgcat3: shm probe: false
-imgcat3: selected protocol: kitty
+imgcat3: shm probe: true
+imgcat3: selected protocol: kitty-shm
 ```
 
 Common issues:
