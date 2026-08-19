@@ -46,6 +46,10 @@ $ imgcat3 --width 40 logo.png
   imgcat3 detects such inputs and converts them through ImageMagick
   transparently. Without ImageMagick the error message names the format
   and the missing dependency.
+- **PDF** (first page). On iTerm2 the PDF bytes are handed to the terminal,
+  which renders them natively — vector-crisp and with no extra dependencies.
+  Everywhere else the page is rasterized at 150 dpi through ImageMagick,
+  which needs its Ghostscript delegate (`gs`) for PDFs.
 - **Animated GIF and APNG.** Animations play natively where the terminal
   can drive them, and imgcat3 exits immediately — the terminal keeps the
   animation running (see below).
@@ -171,6 +175,11 @@ Common issues:
   Consider a text-mode renderer such as `chafa`, or a different terminal.
 - **Broken image over a slow link** — raise `--query-timeout` (e.g.
   `--query-timeout 1s`) so detection does not give up early.
+- **PDF fails with `attempt to perform an operation not allowed by the
+  security policy` (Linux)** — many distributions ship an ImageMagick
+  `policy.xml` that disables Ghostscript-based formats. Re-enable PDF by
+  editing `/etc/ImageMagick-*/policy.xml` (change the `PDF` policy from
+  `none` to `read`), at your own risk assessment for untrusted files.
 
 ## License
 

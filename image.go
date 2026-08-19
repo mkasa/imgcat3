@@ -45,6 +45,8 @@ func decodeImage(data []byte, dbg func(string, ...any)) (image.Image, string, er
 		} else if sniffed != "" {
 			return nil, "", fmt.Errorf("cannot decode %s image: %w", sniffed, cerr)
 		}
+	} else if sniffed == "pdf" {
+		return nil, "", fmt.Errorf("pdf files need ImageMagick (with its Ghostscript delegate), which was not found in PATH")
 	} else if sniffed != "" {
 		return nil, "", fmt.Errorf("%s images need ImageMagick, which was not found in PATH", sniffed)
 	}

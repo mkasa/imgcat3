@@ -181,6 +181,14 @@ func (r *renderer) displayFile(name string, opt options) error {
 	if err != nil {
 		return err
 	}
+	// iTerm2 renders PDFs natively (vector-crisp, no ImageMagick needed),
+	// so skip local decoding entirely. Other OSC 1337 terminals (WezTerm)
+	// never reach this: they only use the iTerm2 path for animated input.
+	if r.caps.Protocol == ProtoITerm2 && sniffExoticFormat(data) == "pdf" {
+		r.dbgf("pdf -> native iTerm2 rendering")
+		return r.displayITerm2Raw(data, opt.width, opt.height)
+	}
+
 	img, format, err := decodeImage(data, r.dbgf)
 	if err != nil {
 		return err

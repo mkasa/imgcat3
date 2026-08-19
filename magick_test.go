@@ -1,6 +1,11 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
+	"encoding/base64"
+	"os"
+	"strings"
 	"testing"
 )
 
@@ -44,11 +49,65 @@ func TestDecodeImageViaMagickSVG(t *testing.T) {
 	if format != "svg" {
 		t.Errorf("format %q, want svg", format)
 	}
-	if b := img.Bounds(); b.Dx() != 12 || b.Dy() != 8 {
-		t.Errorf("bounds %v, want 12x8", b)
+	// Rendered at 150 dpi, so dimensions are >= the intrinsic 12x8 with the
+	// 3:2 aspect ratio preserved (allowing one pixel of rounding).
+	b := img.Bounds()
+	if b.Dx() < 12 || b.Dy() < 8 || abs(b.Dx()*2-b.Dy()*3) > 3 {
+		t.Errorf("bounds %v, want >=12x8 at 3:2", b)
 	}
-	r, _, _, a := img.At(6, 4).RGBA()
+	r, _, _, a := img.At(b.Dx()/2, b.Dy()/2).RGBA()
 	if r < 0xF000 || a < 0xF000 {
 		t.Errorf("center pixel not opaque red: r=%04x a=%04x", r, a)
 	}
+}
+
+func TestMagickArgs(t *testing.T) {
+	got := strings.Join(magickArgs("pdf", "/tmp/x"), " ")
+	if got != "-background none -density 150 pdf:/tmp/x[0] PNG:-" {
+		t.Errorf("pdf args: %q", got)
+	}
+	got = strings.Join(magickArgs("svg", "/tmp/x"), " ")
+	if !strings.Contains(got, "-density 150") {
+		t.Errorf("svg args missing density: %q", got)
+	}
+	got = strings.Join(magickArgs("ico", "/tmp/x"), " ")
+	if got != "-background none ico:/tmp/x[0] PNG:-" {
+		t.Errorf("ico args: %q", got)
+	}
+	got = strings.Join(magickArgs("", "/tmp/x"), " ")
+	if got != "-background none /tmp/x[0] PNG:-" {
+		t.Errorf("unhinted args: %q", got)
+	}
+}
+
+func TestDisplayFilePDFNativeITerm2(t *testing.T) {
+	pdf := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n")
+	dir := t.TempDir()
+	path := dir + "/doc.pdf"
+	if err := os.WriteFile(path, pdf, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	r := &renderer{caps: Caps{Protocol: ProtoITerm2, Cols: 80, Rows: 24}, out: bufio.NewWriter(&buf)}
+	if err := r.displayFile(path, options{width: 40}); err != nil {
+		t.Fatal(err)
+	}
+	r.out.Flush()
+	s := buf.String()
+	if !strings.Contains(s, "\x1b]1337;File=inline=1") {
+		t.Fatalf("no OSC 1337 emitted: %q", s)
+	}
+	if !strings.Contains(s, ";width=40") || strings.Contains(s, ";height=") {
+		t.Errorf("size params wrong (want width=40, no height): %q", s)
+	}
+	if !strings.Contains(s, base64.StdEncoding.EncodeToString(pdf)) {
+		t.Error("original PDF bytes not passed through")
+	}
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
 }

@@ -36,6 +36,14 @@ func (r *renderer) displayITerm2(img image.Image, data []byte, format string, co
 			return err
 		}
 	}
+	return r.displayITerm2Raw(data, cols, rows)
+}
+
+// displayITerm2Raw sends bytes the terminal renders natively, without any
+// local decoding. Used for PDFs on iTerm2, which rasterizing locally would
+// only make worse — and which then need no ImageMagick at all. Zero cols or
+// rows are omitted from the escape; iTerm2 sizes the render automatically.
+func (r *renderer) displayITerm2Raw(data []byte, cols, rows int) error {
 	if err := r.emitEscape(iterm2Escape(data, cols, rows)); err != nil {
 		return err
 	}

@@ -20,6 +20,8 @@ import (
 // messages can name the format (and the missing dependency) precisely.
 func sniffExoticFormat(data []byte) string {
 	switch {
+	case len(data) >= 5 && string(data[:5]) == "%PDF-":
+		return "pdf"
 	case len(data) >= 4 && string(data[:4]) == "8BPS":
 		return "psd"
 	case len(data) >= 4 && bytes.Equal(data[:4], []byte{0, 0, 1, 0}):
@@ -72,13 +74,30 @@ func imFormatHint(sniffed string) string {
 	if sniffed == "jpeg2000" {
 		return "jp2"
 	}
-	return sniffed // heic, avif, svg, psd, ico match ImageMagick's names
+	return sniffed // pdf, heic, avif, svg, psd, ico match ImageMagick's names
 }
 
-// magickConvert renders the input's first frame ([0] is the merged composite
-// for PSD) to PNG. -background none preserves transparency for SVG and ICO.
-// A non-empty hint names the input format explicitly (ImageMagick's
-// `format:path` syntax).
+// magickArgs builds the conversion command line. Vector formats (PDF, SVG)
+// are rasterized at 150 dpi — ImageMagick's 72 dpi default looks blurry once
+// fitted to a modern terminal. -background none preserves transparency for
+// SVG and ICO. [0] selects the first frame (page 1 of a PDF, the merged
+// composite of a PSD).
+func magickArgs(hint, path string) []string {
+	args := []string{"-background", "none"}
+	if hint == "pdf" || hint == "svg" {
+		args = append(args, "-density", "150")
+	}
+	input := path + "[0]"
+	if hint != "" {
+		input = hint + ":" + input
+	}
+	return append(args, input, "PNG:-")
+}
+
+// magickConvert converts the input to PNG via the ImageMagick CLI. A
+// non-empty hint names the input format explicitly (ImageMagick's
+// `format:path` syntax) — required for formats whose magic bytes are too
+// weak to identify an extension-less temp file (ICO).
 func magickConvert(bin string, data []byte, hint string, dbg func(string, ...any)) ([]byte, error) {
 	tmp, err := os.CreateTemp("", "imgcat3-*")
 	if err != nil {
@@ -93,13 +112,9 @@ func magickConvert(bin string, data []byte, hint string, dbg func(string, ...any
 		return nil, err
 	}
 
-	input := tmp.Name() + "[0]"
-	if hint != "" {
-		input = hint + ":" + input
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-background", "none", input, "PNG:-")
+	cmd := exec.CommandContext(ctx, bin, magickArgs(hint, tmp.Name())...)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf
