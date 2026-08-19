@@ -181,7 +181,7 @@ func (r *renderer) displayFile(name string, opt options) error {
 	if err != nil {
 		return err
 	}
-	img, format, err := decodeImage(data)
+	img, format, err := decodeImage(data, r.dbgf)
 	if err != nil {
 		return err
 	}

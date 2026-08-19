@@ -17,17 +17,38 @@ import (
 
 // decodeImage decodes data and returns the image plus the format name
 // registered by the decoder ("png", "jpeg", "gif", "webp", "tiff", "bmp").
-func decodeImage(data []byte) (image.Image, string, error) {
+// Formats Go cannot decode (HEIC, AVIF, SVG, PSD, ICO, JPEG 2000, ...) are
+// converted to PNG through ImageMagick when it is installed; the returned
+// format is then the sniffed source format, so callers re-encode from the
+// decoded pixels instead of passing the original bytes through.
+func decodeImage(data []byte, dbg func(string, ...any)) (image.Image, string, error) {
 	img, format, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, "", fmt.Errorf("cannot decode image: %w", err)
+	if err == nil {
+		if format == "apng" {
+			// The kettek/apng import registers itself for the PNG magic, so
+			// every PNG decodes under this name; keep the canonical one.
+			format = "png"
+		}
+		return img, format, nil
 	}
-	if format == "apng" {
-		// The kettek/apng import registers itself for the PNG magic, so
-		// every PNG decodes under this name; keep the canonical one.
-		format = "png"
+
+	sniffed := sniffExoticFormat(data)
+	if bin := magickBinary(); bin != "" {
+		png, cerr := magickConvert(bin, data, imFormatHint(sniffed), dbg)
+		if cerr == nil {
+			if img, _, derr := image.Decode(bytes.NewReader(png)); derr == nil {
+				if sniffed == "" {
+					sniffed = "magick"
+				}
+				return img, sniffed, nil
+			}
+		} else if sniffed != "" {
+			return nil, "", fmt.Errorf("cannot decode %s image: %w", sniffed, cerr)
+		}
+	} else if sniffed != "" {
+		return nil, "", fmt.Errorf("%s images need ImageMagick, which was not found in PATH", sniffed)
 	}
-	return img, format, nil
+	return nil, "", fmt.Errorf("cannot decode image: %w", err)
 }
 
 // fitCells computes the placement size in terminal cells. Explicit flag

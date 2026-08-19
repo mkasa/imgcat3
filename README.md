@@ -40,7 +40,12 @@ $ imgcat3 --width 40 logo.png
   cross-compiled. On macOS, `shm_open` is reached through
   [purego](https://github.com/ebitengine/purego) — no cgo required.
 - **Many input formats**: PNG, JPEG, GIF, WebP, TIFF, BMP, from a file or
-  from stdin.
+  from stdin. When [ImageMagick](https://imagemagick.org) is installed
+  (`magick` or `convert` in PATH), HEIC, AVIF, SVG, PSD, ICO, JPEG 2000 —
+  and anything else the local ImageMagick build can read — work too:
+  imgcat3 detects such inputs and converts them through ImageMagick
+  transparently. Without ImageMagick the error message names the format
+  and the missing dependency.
 - **Animated GIF and APNG.** Animations play natively where the terminal
   can drive them, and imgcat3 exits immediately — the terminal keeps the
   animation running (see below).

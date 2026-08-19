@@ -76,14 +76,14 @@ func TestDecodeImagePNG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, format, err := decodeImage(data)
+	got, format, err := decodeImage(data, nil)
 	if err != nil || format != "png" {
 		t.Fatalf("decode: format=%q err=%v", format, err)
 	}
 	if b := got.Bounds(); b.Dx() != 3 || b.Dy() != 2 {
 		t.Errorf("bounds %v", b)
 	}
-	if _, _, err := decodeImage([]byte("not an image")); err == nil {
+	if _, _, err := decodeImage([]byte("not an image"), nil); err == nil {
 		t.Error("garbage decoded without error")
 	}
 }
