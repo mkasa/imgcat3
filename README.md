@@ -50,6 +50,13 @@ $ imgcat3 --width 40 logo.png
   which renders them natively — vector-crisp and with no extra dependencies.
   Everywhere else the page is rasterized at 150 dpi through ImageMagick,
   which needs its Ghostscript delegate (`gs`) for PDFs.
+- **Diagrams as source text.** Graphviz (`.dot`/`.gv`), PlantUML (`.puml`,
+  `.plantuml`, `.pu`, `.iuml`, `.wsd`) and Mermaid (`.mmd`/`.mermaid`)
+  sources are rendered when `dot`, `plantuml`, or `mmdc` is installed. The
+  type is detected from the extension or, for stdin, from the content —
+  or forced with `--diagram`. On dark terminals (known from the OSC 11
+  background query), PlantUML and Mermaid get their dark themes
+  automatically.
 - **Animated GIF and APNG.** Animations play natively where the terminal
   can drive them, and imgcat3 exits immediately — the terminal keeps the
   animation running (see below).
@@ -82,6 +89,7 @@ imgcat3 [flags] [file ...]
   -W, --width N          target width in terminal cells
   -H, --height N         target height in terminal cells
       --protocol P       auto|kitty-shm|kitty|kitty-classic|iterm2|sixel (default auto)
+      --diagram T        render input as a diagram: dot|plantuml|mermaid (default: auto-detect)
       --static           show only the first frame of animated images
       --query-timeout D  terminal query deadline (default 150ms, 400ms over SSH)
       --debug            print the protocol detection trace to stderr
@@ -96,6 +104,9 @@ imgcat3 [flags] [file ...]
 - Several files can be given; they are displayed one after another.
 - `--protocol` also allows capturing output:
   `imgcat3 --protocol sixel img.png > img.six`.
+- Diagram sources render directly:
+  `imgcat3 pipeline.dot`, `imgcat3 sequence.puml`, or from a pipe:
+  `echo 'graph TD; A-->B' | imgcat3 --diagram mermaid -`.
 
 ## Animated images
 
@@ -180,6 +191,14 @@ Common issues:
   `policy.xml` that disables Ghostscript-based formats. Re-enable PDF by
   editing `/etc/ImageMagick-*/policy.xml` (change the `PDF` policy from
   `none` to `read`), at your own risk assessment for untrusted files.
+- **Diagram tools** — Graphviz: `brew install graphviz` (or your package
+  manager). PlantUML: `brew install plantuml` (needs a Java runtime, which
+  Homebrew installs). Mermaid: `npm install -g @mermaid-js/mermaid-cli`;
+  `mmdc` drives a Puppeteer-managed Chromium, so the first run may download
+  a browser and it can fail in sandboxed environments.
+- **A bare `graph { ... }` file is Graphviz, `graph TD ...` is Mermaid** —
+  detection uses the token after `graph` to tell them apart; when in doubt,
+  force the type with `--diagram`.
 
 ## License
 

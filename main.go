@@ -18,6 +18,7 @@ var version = "dev"
 type options struct {
 	width, height int
 	protocol      string
+	diagram       string
 	static        bool
 	debug         bool
 	queryTimeout  time.Duration
@@ -36,6 +37,7 @@ Flags:
   -W, --width N          target width in terminal cells
   -H, --height N         target height in terminal cells
       --protocol P       auto|kitty-shm|kitty|kitty-classic|iterm2|sixel (default auto)
+      --diagram T        render input as a diagram: dot|plantuml|mermaid (default: auto-detect)
       --static           show only the first frame of animated images
       --query-timeout D  terminal query deadline (default 150ms, 400ms over SSH)
       --debug            print detection trace to stderr
@@ -55,6 +57,7 @@ func run() int {
 	flag.IntVar(&opt.height, "height", 0, "target height in cells")
 	flag.IntVar(&opt.height, "H", 0, "target height in cells (shorthand)")
 	flag.StringVar(&opt.protocol, "protocol", "auto", "protocol to use")
+	flag.StringVar(&opt.diagram, "diagram", "", "force diagram type: dot|plantuml|mermaid")
 	flag.BoolVar(&opt.static, "static", false, "show only the first frame of animated images")
 	flag.BoolVar(&opt.debug, "debug", false, "print detection trace to stderr")
 	flag.DurationVar(&opt.queryTimeout, "query-timeout", 0, "terminal query deadline")
@@ -70,6 +73,11 @@ func run() int {
 	forced, err := parseProtocol(opt.protocol)
 	if err != nil {
 		return fail(err)
+	}
+	switch opt.diagram {
+	case "", "dot", "plantuml", "mermaid":
+	default:
+		return fail(fmt.Errorf("unknown diagram type %q (want dot, plantuml or mermaid)", opt.diagram))
 	}
 
 	files := flag.Args()
@@ -181,6 +189,21 @@ func (r *renderer) displayFile(name string, opt options) error {
 	if err != nil {
 		return err
 	}
+	// Diagram sources (Graphviz dot, PlantUML, Mermaid) are rendered to PNG
+	// first; the PNG then flows through the pipeline like any other image.
+	kind := opt.diagram
+	if kind == "" {
+		kind = sniffDiagram(name, data)
+	}
+	if kind != "" {
+		png, derr := renderDiagram(kind, data, isDarkBG(r.caps.BG), r.dbgf)
+		if derr != nil {
+			return derr
+		}
+		r.dbgf("%s diagram -> %d bytes PNG", kind, len(png))
+		data = png
+	}
+
 	// iTerm2 renders PDFs natively (vector-crisp, no ImageMagick needed),
 	// so skip local decoding entirely. Other OSC 1337 terminals (WezTerm)
 	// never reach this: they only use the iTerm2 path for animated input.
