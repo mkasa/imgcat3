@@ -22,6 +22,11 @@ func decodeImage(data []byte) (image.Image, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot decode image: %w", err)
 	}
+	if format == "apng" {
+		// The kettek/apng import registers itself for the PNG magic, so
+		// every PNG decodes under this name; keep the canonical one.
+		format = "png"
+	}
 	return img, format, nil
 }
 

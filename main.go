@@ -18,6 +18,7 @@ var version = "dev"
 type options struct {
 	width, height int
 	protocol      string
+	static        bool
 	debug         bool
 	queryTimeout  time.Duration
 }
@@ -35,6 +36,7 @@ Flags:
   -W, --width N          target width in terminal cells
   -H, --height N         target height in terminal cells
       --protocol P       auto|kitty-shm|kitty|kitty-classic|iterm2|sixel (default auto)
+      --static           show only the first frame of animated images
       --query-timeout D  terminal query deadline (default 150ms, 400ms over SSH)
       --debug            print detection trace to stderr
       --version          print version and exit
@@ -53,6 +55,7 @@ func run() int {
 	flag.IntVar(&opt.height, "height", 0, "target height in cells")
 	flag.IntVar(&opt.height, "H", 0, "target height in cells (shorthand)")
 	flag.StringVar(&opt.protocol, "protocol", "auto", "protocol to use")
+	flag.BoolVar(&opt.static, "static", false, "show only the first frame of animated images")
 	flag.BoolVar(&opt.debug, "debug", false, "print detection trace to stderr")
 	flag.DurationVar(&opt.queryTimeout, "query-timeout", 0, "terminal query deadline")
 	flag.BoolVar(&showVersion, "version", false, "print version and exit")
@@ -120,9 +123,10 @@ func run() int {
 	}
 
 	r := &renderer{
-		caps:  caps,
-		out:   bufio.NewWriterSize(os.Stdout, 64<<10),
-		debug: dbg,
+		caps:   caps,
+		forced: forced != ProtoAuto,
+		out:    bufio.NewWriterSize(os.Stdout, 64<<10),
+		debug:  dbg,
 	}
 	exit := 0
 	for _, name := range files {
@@ -144,9 +148,10 @@ func fail(err error) int {
 
 // renderer emits one of the image protocols to the output stream.
 type renderer struct {
-	caps  Caps
-	out   *bufio.Writer
-	debug io.Writer
+	caps   Caps
+	forced bool // protocol was forced with --protocol (never switch away)
+	out    *bufio.Writer
+	debug  io.Writer
 }
 
 func (r *renderer) dbgf(format string, a ...any) {
@@ -181,18 +186,48 @@ func (r *renderer) displayFile(name string, opt options) error {
 		return err
 	}
 
+	var anim *animation
+	if !opt.static {
+		anim = decodeAnimation(data, format)
+	}
 	b := img.Bounds()
-	cols, rows := fitCells(b.Dx(), b.Dy(), r.caps.CellW, r.caps.CellH,
+	imgW, imgH := b.Dx(), b.Dy()
+	if anim != nil {
+		imgW, imgH = anim.w, anim.h
+	}
+	cols, rows := fitCells(imgW, imgH, r.caps.CellW, r.caps.CellH,
 		r.caps.Cols, max(1, r.caps.Rows-1), opt.width, opt.height)
-	r.dbgf("image %dx%d px (%s) -> %dx%d cells via %s", b.Dx(), b.Dy(), format, cols, rows, r.caps.Protocol)
+	r.dbgf("image %dx%d px (%s, %d frames) -> %dx%d cells via %s",
+		imgW, imgH, format, 1+animFrameCount(anim), cols, rows, r.caps.Protocol)
 
 	switch r.caps.Protocol {
 	case ProtoKittyShm, ProtoKittyDirect, ProtoKittyClassic:
-		return r.displayKitty(img, data, format, cols, rows)
+		if anim != nil && !r.caps.KittyAnim && !r.forced {
+			if r.caps.ITerm2Anim {
+				// e.g. WezTerm: no KGP animation extension, but OSC 1337
+				// animates natively — switch protocols for this image.
+				r.dbgf("animated input: using iTerm2 protocol instead")
+				return r.displayITerm2(img, data, format, cols, rows)
+			}
+			r.dbgf("terminal lacks the KGP animation extension; showing first frame")
+			anim = nil
+		}
+		return r.displayKitty(img, data, format, anim, cols, rows)
 	case ProtoITerm2:
+		// Original GIF/APNG bytes pass through; the terminal animates them.
 		return r.displayITerm2(img, data, format, cols, rows)
 	case ProtoSixel:
+		if anim != nil {
+			img = anim.frames[0].img
+		}
 		return r.displaySixel(img, cols, rows)
 	}
 	return fmt.Errorf("no supported protocol")
+}
+
+func animFrameCount(a *animation) int {
+	if a == nil {
+		return 0
+	}
+	return len(a.frames) - 1
 }

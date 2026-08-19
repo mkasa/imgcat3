@@ -112,3 +112,25 @@ func TestParseProtocol(t *testing.T) {
 		t.Error("bogus protocol accepted")
 	}
 }
+
+func TestParseBGColor(t *testing.T) {
+	resps, _ := scanResponses([]byte("\x1b]11;rgb:1c1c/2d2d/3e3e\x07"))
+	bg := parseBGColor(resps)
+	if bg == nil || bg[0] != 0x1c || bg[1] != 0x2d || bg[2] != 0x3e {
+		t.Errorf("got %v, want [1c 2d 3e]", bg)
+	}
+	// 2-digit channels and ST terminator.
+	resps, _ = scanResponses([]byte("\x1b]11;rgb:ff/80/00\x1b\\"))
+	bg = parseBGColor(resps)
+	if bg == nil || bg[0] != 0xff || bg[1] != 0x80 || bg[2] != 0x00 {
+		t.Errorf("got %v, want [ff 80 00]", bg)
+	}
+	// rgba variant.
+	resps, _ = scanResponses([]byte("\x1b]11;rgba:0000/0000/0000/ffff\x07"))
+	if bg = parseBGColor(resps); bg == nil || *bg != [3]uint8{0, 0, 0} {
+		t.Errorf("rgba variant: got %v", bg)
+	}
+	if parseBGColor(nil) != nil {
+		t.Error("nil responses should yield nil")
+	}
+}

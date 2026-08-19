@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
+	"image"
 	"strings"
 	"testing"
 )
@@ -80,5 +82,29 @@ func TestRandomImageID(t *testing.T) {
 		if id == 0 || id > 0xFFFFFF {
 			t.Fatalf("id %d out of [1, 2^24-1]", id)
 		}
+	}
+}
+
+func TestKittyTransmitFrames(t *testing.T) {
+	var buf bytes.Buffer
+	r := &renderer{caps: Caps{Protocol: ProtoKittyDirect}, out: bufio.NewWriter(&buf)}
+	anim := &animation{w: 2, h: 2, frames: []animFrame{
+		{img: image.NewNRGBA(image.Rect(0, 0, 2, 2)), gapMS: 40},
+		{img: image.NewNRGBA(image.Rect(0, 0, 2, 2)), gapMS: 70},
+	}}
+	if err := r.kittyTransmitFrames(0xBEEF, anim, false, "2"); err != nil {
+		t.Fatal(err)
+	}
+	r.out.Flush()
+	s := buf.String()
+	frameIdx := strings.Index(s, "a=f,i=48879,z=70,X=1,q=2,t=d,f=100")
+	rootGapIdx := strings.Index(s, "\x1b_Ga=a,i=48879,r=1,z=40,q=2\x1b\\")
+	startIdx := strings.Index(s, "\x1b_Ga=a,i=48879,s=3,v=1,q=2\x1b\\")
+	if frameIdx < 0 || rootGapIdx < 0 || startIdx < 0 {
+		t.Fatalf("missing escapes in %q", s)
+	}
+	// Frames must be transmitted before the animation is started.
+	if !(frameIdx < rootGapIdx && rootGapIdx < startIdx) {
+		t.Errorf("escape order wrong: frame=%d rootGap=%d start=%d", frameIdx, rootGapIdx, startIdx)
 	}
 }

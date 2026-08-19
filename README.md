@@ -41,6 +41,13 @@ $ imgcat3 --width 40 logo.png
   [purego](https://github.com/ebitengine/purego) — no cgo required.
 - **Many input formats**: PNG, JPEG, GIF, WebP, TIFF, BMP, from a file or
   from stdin.
+- **Animated GIF and APNG.** Animations play natively where the terminal
+  can drive them, and imgcat3 exits immediately — the terminal keeps the
+  animation running (see below).
+- **Alpha channel.** Transparency is preserved end to end on the kitty and
+  iTerm2 protocols (the terminal blends the image over its background).
+  Sixel has no alpha channel, so imgcat3 queries the terminal's actual
+  background color (OSC 11) and composites transparent images over it.
 
 ## Installation
 
@@ -66,6 +73,7 @@ imgcat3 [flags] [file ...]
   -W, --width N          target width in terminal cells
   -H, --height N         target height in terminal cells
       --protocol P       auto|kitty-shm|kitty|kitty-classic|iterm2|sixel (default auto)
+      --static           show only the first frame of animated images
       --query-timeout D  terminal query deadline (default 150ms, 400ms over SSH)
       --debug            print the protocol detection trace to stderr
       --version          print version and exit
@@ -79,6 +87,23 @@ imgcat3 [flags] [file ...]
 - Several files can be given; they are displayed one after another.
 - `--protocol` also allows capturing output:
   `imgcat3 --protocol sixel img.png > img.six`.
+
+## Animated images
+
+Animated GIF and APNG files play automatically; `--static` shows just the
+first frame. How they play depends on the terminal, and imgcat3 changes its
+protocol choice for animated input where that gives a better result:
+
+| Terminal | Mechanism |
+|---|---|
+| kitty | KGP animation extension: frames are transmitted once (`a=f`), then the terminal loops them (`a=a,s=3,v=1`) — works with shared memory, over SSH, and inside tmux |
+| iTerm2 | Original GIF/APNG bytes are sent via OSC 1337; the terminal animates them |
+| WezTerm | Normally spoken to via KGP, but it lacks the KGP animation extension — imgcat3 switches to the iTerm2 protocol for animated input, which WezTerm animates natively |
+| Ghostty | Supports KGP but not its animation extension ([tracking issue](https://github.com/ghostty-org/ghostty/issues/8272)); the first frame is shown |
+| sixel terminals | No animation; the first frame is shown |
+
+In every case imgcat3 exits as soon as the frames are handed over — the
+animation is terminal-driven, so nothing keeps running in the background.
 
 ## Using imgcat3 inside tmux
 

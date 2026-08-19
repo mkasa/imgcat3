@@ -82,8 +82,19 @@ func kittyShmProbeEscape(shmName string) []byte {
 	return kittyEscape(keys, base64.StdEncoding.EncodeToString([]byte(shmName)))
 }
 
-// displayKitty renders via KGP in any of its three variants.
-func (r *renderer) displayKitty(img image.Image, data []byte, format string, cols, rows int) error {
+// displayKitty renders via KGP in any of its three variants. A non-nil anim
+// additionally transmits the remaining frames and starts a terminal-driven
+// looping animation (kitty's animation extension).
+func (r *renderer) displayKitty(img image.Image, data []byte, format string, anim *animation, cols, rows int) error {
+	if anim != nil {
+		if anim.w > maxTransmitDim || anim.h > maxTransmitDim {
+			anim = nil // absurdly large animation: fall back to a still frame
+		} else {
+			// The root transmission must be the composited first frame,
+			// not the original (multi-frame) file bytes.
+			img, data, format = anim.frames[0].img, nil, ""
+		}
+	}
 	if capped := capImageSize(img); capped != img {
 		// The image was downscaled; the original encoded bytes no longer
 		// match, so force a PNG re-encode below.
@@ -127,12 +138,70 @@ func (r *renderer) displayKitty(img image.Image, data []byte, format string, col
 		}
 	}
 
+	if anim != nil {
+		if err := r.kittyTransmitFrames(id, anim, sent, quiet); err != nil {
+			r.dbgf("animation frame transmission failed: %v", err)
+		}
+	}
+
 	if virtual {
 		return writePlaceholders(r.out, id, cols, rows)
 	}
 	// Classic placement: the terminal draws at the cursor and advances it.
 	_, err := r.out.WriteString("\n")
 	return err
+}
+
+// kittyTransmitFrames sends frames 2..N with a=f, sets the root frame's gap
+// (the spec gives the root frame no gap by default), and starts a looping
+// animation. Per the spec, v=1 means loop forever (v=0 is ignored and v=N
+// loops N-1 times).
+func (r *renderer) kittyTransmitFrames(id uint32, anim *animation, useShm bool, quiet string) error {
+	for _, f := range anim.frames[1:] {
+		keys := fmt.Sprintf("a=f,i=%d,z=%d,X=1,q=%s", id, f.gapMS, quiet)
+		sent := false
+		if useShm {
+			if err := r.shmFrame(keys, f.img); err == nil {
+				sent = true
+			} else {
+				r.dbgf("shm frame failed (%v); using direct", err)
+				useShm = false
+			}
+		}
+		if !sent {
+			payload, err := encodePNG(f.img)
+			if err != nil {
+				return err
+			}
+			for _, esc := range kittyDirectEscapes(keys+",t=d,f=100", payload) {
+				if err := r.emitEscape(esc); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	rootGap := kittyEscape(fmt.Sprintf("a=a,i=%d,r=1,z=%d,q=%s", id, anim.frames[0].gapMS, quiet), "")
+	if err := r.emitEscape(rootGap); err != nil {
+		return err
+	}
+	return r.emitEscape(kittyEscape(fmt.Sprintf("a=a,i=%d,s=3,v=1,q=%s", id, quiet), ""))
+}
+
+func (r *renderer) shmFrame(keys string, img *image.NRGBA) error {
+	name, err := newShmName()
+	if err != nil {
+		return err
+	}
+	if err := shmCreate(name, img.Pix); err != nil {
+		return err
+	}
+	keys = fmt.Sprintf("%s,t=s,f=32,s=%d,v=%d,S=%d", keys, img.Rect.Dx(), img.Rect.Dy(), len(img.Pix))
+	esc := kittyEscape(keys, base64.StdEncoding.EncodeToString([]byte(name)))
+	if err := r.emitEscape(esc); err != nil {
+		_ = shmUnlink(name)
+		return err
+	}
+	return nil
 }
 
 // kittyTransmitShm writes raw non-premultiplied RGBA pixels into a POSIX

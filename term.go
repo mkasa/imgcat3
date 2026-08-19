@@ -35,6 +35,7 @@ var (
 	csiCellSize = []byte("\x1b[16t")
 	csiTextArea = []byte("\x1b[14t")
 	csiDA1      = []byte("\x1b[c")
+	oscBGColor  = []byte("\x1b]11;?\x07") // query terminal background color
 )
 
 // parseCellSize extracts the cell size in pixels from CSI 16t / CSI 14t
@@ -64,6 +65,51 @@ func parseCellSize(resps []response, cols, rows int) (cw, ch int) {
 		}
 	}
 	return cw, ch
+}
+
+// parseBGColor extracts the terminal background color from an OSC 11 reply
+// of the form `11;rgb:RRRR/GGGG/BBBB` (each channel is 1–4 hex digits in the
+// XParseColor format; `rgba:` variants carry a fourth, ignored channel).
+func parseBGColor(resps []response) *[3]uint8 {
+	for _, r := range resps {
+		if r.kind != 'O' || !strings.HasPrefix(r.body, "11;") {
+			continue
+		}
+		spec := r.body[3:]
+		var chans string
+		switch {
+		case strings.HasPrefix(spec, "rgb:"):
+			chans = spec[4:]
+		case strings.HasPrefix(spec, "rgba:"):
+			chans = spec[5:]
+		default:
+			continue
+		}
+		parts := strings.Split(chans, "/")
+		if len(parts) < 3 {
+			continue
+		}
+		var out [3]uint8
+		ok := true
+		for i := 0; i < 3; i++ {
+			p := parts[i]
+			if len(p) == 0 || len(p) > 4 {
+				ok = false
+				break
+			}
+			v, err := strconv.ParseUint(p, 16, 32)
+			if err != nil {
+				ok = false
+				break
+			}
+			maxVal := uint64(1)<<(4*len(p)) - 1
+			out[i] = uint8(v * 255 / maxVal)
+		}
+		if ok {
+			return &out
+		}
+	}
+	return nil
 }
 
 // parseDA1Sixel reports whether the DA1 reply advertises sixel (parameter 4).

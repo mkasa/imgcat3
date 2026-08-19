@@ -61,6 +61,16 @@ type Caps struct {
 	InSSH        bool
 	Cols, Rows   int // terminal (or tmux pane) size in cells
 	CellW, CellH int // cell size in pixels (0 = unknown)
+
+	// Animation capabilities have no protocol-level query, so these come
+	// from the environment classification alone.
+	KittyAnim  bool // implements the KGP animation extension (kitty; Ghostty does not)
+	ITerm2Anim bool // animates images sent via OSC 1337 (iTerm2, WezTerm)
+
+	// BG is the terminal's background color (from OSC 11), used to
+	// composite transparent images for sixel, which has no alpha channel.
+	// nil when the terminal did not answer; black is assumed then.
+	BG *[3]uint8
 }
 
 // envCaps classifies the terminal from environment variables alone. These
@@ -97,6 +107,8 @@ func detect(getenv func(string) string, tq *ttyQuerier, forced Protocol, dbg io.
 		Rows:     24,
 	}
 	env := classifyEnv(getenv)
+	caps.KittyAnim = env.isKitty
+	caps.ITerm2Anim = env.isITerm2 || env.isWezterm
 	dbgf := func(format string, a ...any) {
 		if dbg != nil {
 			fmt.Fprintf(dbg, "imgcat3: "+format+"\n", a...)
@@ -123,7 +135,7 @@ func detect(getenv func(string) string, tq *ttyQuerier, forced Protocol, dbg io.
 	// DA1 doubles as the terminator: every terminal answers it, so seeing it
 	// without a preceding APC response means the terminal has no KGP.
 	queries := [][]byte{}
-	needsQueries := forced == ProtoAuto || caps.CellW == 0
+	needsQueries := forced == ProtoAuto || forced == ProtoSixel || caps.CellW == 0
 	kgpOK, sixelOK := false, false
 	if forced == ProtoAuto {
 		queries = append(queries, kittyProbeEscape())
@@ -132,13 +144,14 @@ func detect(getenv func(string) string, tq *ttyQuerier, forced Protocol, dbg io.
 		queries = append(queries, csiCellSize, csiTextArea)
 	}
 	if needsQueries {
-		queries = append(queries, csiDA1)
+		queries = append(queries, oscBGColor, csiDA1)
 		resps, err := tq.roundTrip(queries...)
 		if err != nil {
 			dbgf("terminal query failed: %v", err)
 		}
 		kgpOK = hasKGPOK(resps)
 		sixelOK = parseDA1Sixel(resps)
+		caps.BG = parseBGColor(resps)
 		if caps.CellW == 0 {
 			caps.CellW, caps.CellH = parseCellSize(resps, cols, rows)
 		}
