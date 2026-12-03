@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
+	"os"
 )
 
 // kittyChunkLimit is the spec maximum for one chunk of base64 payload. It
@@ -15,19 +16,27 @@ const kittyChunkLimit = 4096
 // kittyQuerySentinel is the image ID used for capability probes (a=q).
 const kittyQuerySentinel = "4294967295"
 
-// randomImageID returns a uniform random ID in [1, 2^24-1]. A random ID from
-// the full 24-bit space makes cross-pane collisions in tmux vanishingly
-// unlikely, so pane switches re-render the correct images. The 24-bit ceiling
-// is deliberate: the placeholder foreground color carries exactly 24 bits.
-func randomImageID() uint32 {
+// newImageID returns a 32-bit image ID: the low 8 bits of the parent PID in
+// the high byte, and a uniform random nonzero value in the low 24 bits.
+// The parent is normally the shell, which differs between tmux panes, so
+// images shown in different panes almost always differ in the high byte and
+// cannot collide however many are displayed; within one pane, collisions
+// need a 24-bit random match. The split mirrors the placeholder encoding:
+// the foreground color carries the low 24 bits, and a third diacritic the
+// high byte.
+func newImageID() uint32 {
+	return imageIDFor(os.Getppid())
+}
+
+func imageIDFor(ppid int) uint32 {
 	var b [3]byte
 	for {
 		if _, err := rand.Read(b[:]); err != nil {
 			panic(err) // crypto/rand read from the OS never fails in practice
 		}
-		id := uint32(b[0])<<16 | uint32(b[1])<<8 | uint32(b[2])
-		if id != 0 {
-			return id
+		low := uint32(b[0])<<16 | uint32(b[1])<<8 | uint32(b[2])
+		if low != 0 {
+			return uint32(ppid&0xFF)<<24 | low
 		}
 	}
 }
@@ -100,7 +109,7 @@ func (r *renderer) displayKitty(img image.Image, data []byte, format string, ani
 		// match, so force a PNG re-encode below.
 		img, format = capped, ""
 	}
-	id := randomImageID()
+	id := newImageID()
 	virtual := r.caps.Protocol != ProtoKittyClassic
 	if virtual {
 		cols = min(cols, maxPlaceholderCells)

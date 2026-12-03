@@ -29,19 +29,20 @@ func TestDiacriticTable(t *testing.T) {
 
 func TestWritePlaceholders(t *testing.T) {
 	var sb strings.Builder
-	if err := writePlaceholders(&sb, 0xABCDEF, 3, 2); err != nil {
+	if err := writePlaceholders(&sb, 0x2AABCDEF, 3, 2); err != nil {
 		t.Fatal(err)
 	}
 	d := rowColDiacritics
+	h := string(d[0x2A]) // high byte of the ID
 	want := "\x1b[38;2;171;205;239m" +
-		"\U0010EEEE" + string(d[0]) + string(d[0]) +
-		"\U0010EEEE" + string(d[0]) + string(d[1]) +
-		"\U0010EEEE" + string(d[0]) + string(d[2]) +
+		"\U0010EEEE" + string(d[0]) + string(d[0]) + h +
+		"\U0010EEEE" + string(d[0]) + string(d[1]) + h +
+		"\U0010EEEE" + string(d[0]) + string(d[2]) + h +
 		"\x1b[39m\n" +
 		"\x1b[38;2;171;205;239m" +
-		"\U0010EEEE" + string(d[1]) + string(d[0]) +
-		"\U0010EEEE" + string(d[1]) + string(d[1]) +
-		"\U0010EEEE" + string(d[1]) + string(d[2]) +
+		"\U0010EEEE" + string(d[1]) + string(d[0]) + h +
+		"\U0010EEEE" + string(d[1]) + string(d[1]) + h +
+		"\U0010EEEE" + string(d[1]) + string(d[2]) + h +
 		"\x1b[39m\n"
 	if sb.String() != want {
 		t.Errorf("output mismatch:\ngot  %q\nwant %q", sb.String(), want)

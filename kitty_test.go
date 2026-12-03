@@ -76,11 +76,16 @@ func TestKittyDirectEscapesChunking(t *testing.T) {
 	}
 }
 
-func TestRandomImageID(t *testing.T) {
-	for range 1000 {
-		id := randomImageID()
-		if id == 0 || id > 0xFFFFFF {
-			t.Fatalf("id %d out of [1, 2^24-1]", id)
+func TestImageIDFor(t *testing.T) {
+	for _, ppid := range []int{0, 1, 0x1234, 0x7FFFFFFF} {
+		for range 1000 {
+			id := imageIDFor(ppid)
+			if id>>24 != uint32(ppid&0xFF) {
+				t.Fatalf("ppid %#x: id %#x high byte %#x, want %#x", ppid, id, id>>24, ppid&0xFF)
+			}
+			if id&0xFFFFFF == 0 {
+				t.Fatalf("ppid %#x: id %#x has zero low 24 bits", ppid, id)
+			}
 		}
 	}
 }

@@ -160,9 +160,11 @@ locally, a second probe hands the terminal a real shared-memory object to
 verify that the fast path works end to end before it is used.
 
 For the kitty protocol, images are transmitted at native resolution (the
-terminal scales them, which looks better on HiDPI displays) with a random
-24-bit image ID. The placeholder encoding puts the ID in the foreground
-color and the row/column in combining diacritics, following the
+terminal scales them, which looks better on HiDPI displays) with a 32-bit
+image ID: the high byte is the low 8 bits of the parent process ID (normally
+the shell, which differs between tmux panes), and the low 24 bits are random.
+The placeholder encoding puts the low 24 bits in the foreground color, and
+the row, column, and ID high byte in combining diacritics, following the
 [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/)
 specification.
 

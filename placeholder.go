@@ -8,9 +8,9 @@ import (
 
 // placeholderRune is U+10EEEE, the Unicode placeholder character used by the
 // kitty graphics protocol. Each placeholder cell is followed by two combining
-// diacritics encoding its row and column; the foreground color carries the
-// low 24 bits of the image ID. We never use IDs above 24 bits, so the third
-// (ID-extension) diacritic is omitted — a missing high byte means zero.
+// diacritics encoding its row and column, then a third encoding the high
+// byte (bits 24-31) of the image ID; the foreground color carries the low
+// 24 bits. See newImageID for how the high byte is chosen.
 const placeholderRune = '\U0010EEEE'
 
 // rowColDiacritics is copied verbatim from kitty's gen/rowcolumn-diacritics.txt
@@ -70,6 +70,7 @@ func writePlaceholders(w io.Writer, id uint32, cols, rows int) error {
 	if rows > maxPlaceholderCells {
 		rows = maxPlaceholderCells
 	}
+	highD := rowColDiacritics[id>>24]
 	var sb strings.Builder
 	for row := 0; row < rows; row++ {
 		fmt.Fprintf(&sb, "\x1b[38;2;%d;%d;%dm", byte(id>>16), byte(id>>8), byte(id))
@@ -78,6 +79,7 @@ func writePlaceholders(w io.Writer, id uint32, cols, rows int) error {
 			sb.WriteRune(placeholderRune)
 			sb.WriteRune(rowD)
 			sb.WriteRune(rowColDiacritics[col])
+			sb.WriteRune(highD)
 		}
 		sb.WriteString("\x1b[39m\n")
 	}
