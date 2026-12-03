@@ -67,6 +67,31 @@ $ imgcat3 --width 40 logo.png
 
 ## Installation
 
+Every [release](https://github.com/mkasa/imgcat3/releases) ships static
+binaries for Linux and macOS on x86_64 and arm64, with no runtime
+dependencies.
+
+With [Homebrew](https://brew.sh) (macOS and Linux):
+
+```console
+$ brew tap mkasa/tap
+$ brew trust mkasa/tap      # recent Homebrew loads third-party taps only once trusted
+$ brew install mkasa/tap/imgcat3
+```
+
+With [mise](https://mise.jdx.dev) (any Linux, no root needed; macOS too):
+
+```console
+$ mise use -g github:mkasa/imgcat3
+```
+
+mise downloads the binary for your platform from the GitHub release. If you
+set `minimum_release_age`, a release newer than that is skipped unless you
+name its version (`github:mkasa/imgcat3@0.4.0`).
+
+Or download the binary for your platform from the release page, `chmod +x`
+it, and put it on your `PATH`. `SHA256SUMS` lists the checksums.
+
 With a Go toolchain:
 
 ```console
