@@ -87,7 +87,7 @@ $ mise use -g github:mkasa/imgcat3
 
 mise downloads the binary for your platform from the GitHub release. If you
 set `minimum_release_age`, a release newer than that is skipped unless you
-name its version (`github:mkasa/imgcat3@0.4.0`).
+name its version (`github:mkasa/imgcat3@0.4.1`).
 
 Or download the binary for your platform from the release page, `chmod +x`
 it, and put it on your `PATH`. `SHA256SUMS` lists the checksums.
